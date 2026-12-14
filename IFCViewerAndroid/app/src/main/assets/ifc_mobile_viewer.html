@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>안드로이드 IFC 3D 뷰어</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #f59e0b;
+    --ok: #22c55e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Noto Sans KR", "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  #glCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    background: radial-gradient(circle at 50% 35%, #172554 0%, #0b1120 75%);
+  }
+
+  /* Top Bar */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    display: flex; align-items: center; gap: 6px;
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px 10px;
+    background: linear-gradient(180deg, rgba(11,17,32,0.95) 0%, rgba(11,17,32,0.75) 100%);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+  .btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.9);
+    color: var(--text); border-radius: 10px; padding: 8px 11px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    white-space: nowrap; transition: transform 0.08s, background 0.15s;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    border-color: rgba(56, 189, 248, 0.5); color: #fff;
+  }
+  .btn-sm { padding: 6px 9px; font-size: 12px; border-radius: 8px; }
+  .btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--accent); color: #7dd3fc;
+  }
+  .file-status {
+    flex: 1; min-width: 0; font-size: 12px; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    text-align: right;
+  }
+  .file-status strong { color: var(--text); font-weight: 600; }
+
+  /* EL Filter Bar */
+  .el-bar {
+    position: fixed; top: calc(50px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 18;
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    overflow-x: auto; scrollbar-width: none;
+    background: rgba(15, 23, 42, 0.72); border-bottom: 1px solid var(--border);
+  }
+  .el-bar::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; padding: 5px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.85); color: var(--muted); cursor: pointer;
+  }
+  .chip.active {
+    background: rgba(245, 158, 11, 0.22); border-color: var(--accent2); color: #fde68a;
+  }
+
+  /* Left Type Filters */
+  .left-tools {
+    position: fixed; top: calc(96px + env(safe-area-inset-top)); left: 10px; z-index: 18;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .type-btn {
+    padding: 7px 10px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    display: flex; align-items: center; gap: 6px; cursor: pointer;
+  }
+  .type-btn .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .type-btn.active { color: var(--text); border-color: rgba(148,163,184,0.55); background: rgba(30, 41, 59, 0.95); }
+
+  /* Right Camera Buttons */
+  .right-tools {
+    position: fixed; top: calc(96px + env(safe-area-inset-top)); right: 10px; z-index: 18;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .cam-btn {
+    width: 48px; height: 42px; border-radius: 10px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    line-height: 1.15; cursor: pointer;
+  }
+  .cam-btn:active { background: rgba(56, 189, 248, 0.25); }
+
+  /* Bottom Info Card */
+  .info-card {
+    position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 20;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 11px 14px; backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    transition: transform 0.18s ease;
+  }
+  .info-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+  }
+  .info-title { font-size: 15px; font-weight: 700; color: #7dd3fc; }
+  .info-badge {
+    font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18); color: #bae6fd;
+  }
+  .info-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px;
+    font-size: 12.5px;
+  }
+  .info-item { display: flex; gap: 5px; min-width: 0; }
+  .info-k { color: var(--muted); flex-shrink: 0; }
+  .info-v { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+  /* Loading Overlay */
+  .loader {
+    position: fixed; inset: 0; z-index: 50; background: rgba(11, 17, 32, 0.88);
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    padding: 24px; text-align: center;
+  }
+  .loader.show { display: flex; }
+  .progress-wrap { width: min(280px, 80vw); height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+  .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #3b82f6); transition: width 0.1s; }
+  .loader-msg { font-size: 14px; font-weight: 600; color: var(--text); }
+  .loader-sub { font-size: 12px; color: var(--muted); }
+
+  /* Toast */
+  .toast {
+    position: fixed; top: calc(102px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    z-index: 60; background: rgba(15, 23, 42, 0.96); border: 1px solid var(--accent);
+    color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+  #ifcInput { display: none; }
+</style>
+</head>
+<body>
+
+<canvas id="glCanvas"></canvas>
+
+<div class="topbar">
+  <button class="btn btn-primary" id="openBtn" type="button">📂 IFC 열기</button>
+  <button class="btn btn-sm" id="sampleBtn" type="button">샘플</button>
+  <button class="btn btn-sm" id="helpBtn" type="button">사용법</button>
+  <div class="file-status" id="fileStatus"><strong>샘플 모델</strong> · 부재 로딩중</div>
+  <input id="ifcInput" type="file" accept=".ifc,.IFC,*/*">
+</div>
+
+<div class="el-bar" id="elBar"></div>
+
+<div class="left-tools" id="typeBar"></div>
+
+<div class="right-tools">
+  <button class="cam-btn" id="btnIso" type="button">ISO<br>입체</button>
+  <button class="cam-btn" id="btnTop" type="button">TOP<br>평면</button>
+  <button class="cam-btn" id="btnSide" type="button">SIDE<br>정면</button>
+  <button class="cam-btn" id="btnFit" type="button">전체<br>맞춤</button>
+  <button class="cam-btn" id="btnEdge" type="button">선<br>ON</button>
+</div>
+
+<div class="info-card" id="infoCard">
+  <div class="hint">부재를 터치하면 이름·규격·EL 높이가 표시됩니다. (1손가락: 회전 · 2손가락: 이동/확대)</div>
+</div>
+
+<div class="loader" id="loader">
+  <div class="loader-msg" id="loaderMsg">IFC 파일 분석 중...</div>
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="loader-sub" id="loaderSub">잠시만 기다려 주세요</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------------- UI & State ----------------
+  const canvas = document.getElementById('glCanvas');
+  const fileStatus = document.getElementById('fileStatus');
+  const elBar = document.getElementById('elBar');
+  const typeBar = document.getElementById('typeBar');
+  const infoCard = document.getElementById('infoCard');
+  const loader = document.getElementById('loader');
+  const loaderMsg = document.getElementById('loaderMsg');
+  const loaderSub = document.getElementById('loaderSub');
+  const progressBar = document.getElementById('progressBar');
+  const toastEl = document.getElementById('toast');
+  const ifcInput = document.getElementById('ifcInput');
+
+  const TYPE_META = {
+    COLUMN: { label: '칼럼', color: [0.22, 0.74, 0.97], hex: '#38bdf8' },
+    BEAM:   { label: '거더/보', color: [0.96, 0.62, 0.04], hex: '#f59e0b' },
+    BRACE:  { label: '브레이스', color: [0.20, 0.83, 0.60], hex: '#34d399' },
+    PLATE:  { label: '플레이트', color: [0.66, 0.55, 0.98], hex: '#a78bfa' },
+    BOLT:   { label: '볼트', color: [0.97, 0.44, 0.44], hex: '#f87171' },
+    OTHER:  { label: '기타', color: [0.58, 0.64, 0.72], hex: '#94a3b8' }
+  };
+
+  const state = {
+    items: [],          // { id, name, spec, type, elMm, elLabel, storey, dir, lenMm, pos, vbo, ebo, vCount, eCount, center, radius }
+    visibleItems: [],
+    selectedId: null,
+    activeTypes: new Set(['COLUMN', 'BEAM', 'BRACE', 'PLATE', 'BOLT', 'OTHER']),
+    activeEls: new Set(), // empty = all
+    allEls: [],
+    showEdges: true,
+    bounds: { min: [-5000,-5000,0], max: [5000,5000,10000], center: [0,0,5000], radius: 10000 },
+    cam: { yaw: 0.75, pitch: 0.55, dist: 25000, target: [0, 0, 5000] },
+    dirty: true
+  };
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  function formatMm(mm) {
+    if (mm === null || mm === undefined || isNaN(mm)) return '-';
+    const r = Math.round(mm);
+    const sign = r >= 0 ? '+' : '-';
+    return 'EL ' + sign + Math.abs(r).toLocaleString('en-US');
+  }
+
+  // ---------------- Math Helpers ----------------
+  function mat4Identity() {
+    return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  }
+  function mat4Mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        o[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+      }
+    }
+    return o;
+  }
+  function mat4FromBasis(o, x, y, z) {
+    return new Float32Array([
+      x[0], x[1], x[2], 0,
+      y[0], y[1], y[2], 0,
+      z[0], z[1], z[2], 0,
+      o[0], o[1], o[2], 1
+    ]);
+  }
+  function vecNorm(v) {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0]/l, v[1]/l, v[2]/l];
+  }
+  function vecCross(a, b) {
+    return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  }
+  function transformPt(m, p) {
+    return [
+      m[0]*p[0] + m[4]*p[1] + m[8]*p[2] + m[12],
+      m[1]*p[0] + m[5]*p[1] + m[9]*p[2] + m[13],
+      m[2]*p[0] + m[6]*p[1] + m[10]*p[2] + m[14]
+    ];
+  }
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function mat4LookAt(eye, target, up) {
+    const z = vecNorm([eye[0]-target[0], eye[1]-target[1], eye[2]-target[2]]);
+    const x = vecNorm(vecCross(up, z));
+    const y = vecCross(z, x);
+    return new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]),
+      -(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]),
+      -(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]),
+      1
+    ]);
+  }
+
+  // ---------------- WebGL Renderer ----------------
+  const gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+  if (!gl) {
+    infoCard.innerHTML = '<div class="hint" style="color:#f87171">이 브라우저는 WebGL 3D 렌더링을 지원하지 않습니다.</div>';
+    return;
+  }
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  }
+  function createProgram(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    return p;
+  }
+
+  const mainProg = createProgram(
+    `attribute vec3 aPos;
+     attribute vec3 aNorm;
+     uniform mat4 uMVP;
+     varying vec3 vNorm;
+     void main() {
+       vNorm = aNorm;
+       gl_Position = uMVP * vec4(aPos, 1.0);
+     }`,
+    `precision mediump float;
+     varying vec3 vNorm;
+     uniform vec3 uColor;
+     uniform float uSelected;
+     void main() {
+       vec3 n = normalize(vNorm);
+       vec3 l1 = normalize(vec3(0.45, 0.65, 0.85));
+       vec3 l2 = normalize(vec3(-0.6, -0.3, 0.4));
+       float d = 0.35 + 0.55 * max(dot(n, l1), 0.0) + 0.25 * max(dot(n, l2), 0.0);
+       vec3 col = uSelected > 0.5 ? mix(uColor, vec3(1.0, 0.95, 0.25), 0.7) : uColor;
+       gl_FragColor = vec4(col * min(d, 1.2), 1.0);
+     }`
+  );
+
+  const edgeProg = createProgram(
+    `attribute vec3 aPos;
+     uniform mat4 uMVP;
+     void main() { gl_Position = uMVP * vec4(aPos, 1.0); }`,
+    `precision mediump float;
+     uniform vec3 uColor;
+     void main() { gl_FragColor = vec4(uColor, 1.0); }`
+  );
+
+  const pickProg = createProgram(
+    `attribute vec3 aPos;
+     uniform mat4 uMVP;
+     void main() { gl_Position = uMVP * vec4(aPos, 1.0); }`,
+    `precision mediump float;
+     uniform vec3 uPickColor;
+     void main() { gl_FragColor = vec4(uPickColor, 1.0); }`
+  );
+
+  const loc = {
+    mainPos: gl.getAttribLocation(mainProg, 'aPos'),
+    mainNorm: gl.getAttribLocation(mainProg, 'aNorm'),
+    mainMVP: gl.getUniformLocation(mainProg, 'uMVP'),
+    mainCol: gl.getUniformLocation(mainProg, 'uColor'),
+    mainSel: gl.getUniformLocation(mainProg, 'uSelected'),
+    edgePos: gl.getAttribLocation(edgeProg, 'aPos'),
+    edgeMVP: gl.getUniformLocation(edgeProg, 'uMVP'),
+    edgeCol: gl.getUniformLocation(edgeProg, 'uColor'),
+    pickPos: gl.getAttribLocation(pickProg, 'aPos'),
+    pickMVP: gl.getUniformLocation(pickProg, 'uMVP'),
+    pickCol: gl.getUniformLocation(pickProg, 'uPickColor')
+  };
+
+  let pickFbo = null, pickTex = null, pickRb = null, pickW = 0, pickH = 0;
+  function ensurePickFbo(w, h) {
+    const pw = Math.max(1, Math.floor(w / 2));
+    const ph = Math.max(1, Math.floor(h / 2));
+    if (pickFbo && pw === pickW && ph === pickH) return;
+    pickW = pw; pickH = ph;
+    if (pickFbo) { gl.deleteFramebuffer(pickFbo); gl.deleteTexture(pickTex); gl.deleteRenderbuffer(pickRb); }
+    pickTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, pickTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, pw, ph, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    pickRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, pickRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, pw, ph);
+    pickFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pickFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pickTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pickRb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+    const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      state.dirty = true;
+    }
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function getMVP() {
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    const { yaw, pitch, dist, target } = state.cam;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const eye = [
+      target[0] + dist * cp * Math.cos(yaw),
+      target[1] + dist * cp * Math.sin(yaw),
+      target[2] + dist * sp
+    ];
+    const near = Math.max(10, dist * 0.002);
+    const far = Math.max(100000, dist * 15 + state.bounds.radius * 4);
+    const proj = mat4Perspective(45 * Math.PI / 180, aspect, near, far);
+    const view = mat4LookAt(eye, target, [0, 0, 1]);
+    return mat4Mul(proj, view);
+  }
+
+  function renderFrame() {
+    if (!state.dirty) return;
+    state.dirty = false;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+
+    const mvp = getMVP();
+    gl.useProgram(mainProg);
+    gl.uniformMatrix4fv(loc.mainMVP, false, mvp);
+    gl.enableVertexAttribArray(loc.mainPos);
+    gl.enableVertexAttribArray(loc.mainNorm);
+
+    for (const item of state.visibleItems) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, item.vbo);
+      gl.vertexAttribPointer(loc.mainPos, 3, gl.FLOAT, false, 24, 0);
+      gl.vertexAttribPointer(loc.mainNorm, 3, gl.FLOAT, false, 24, 12);
+      const col = TYPE_META[item.type]?.color || TYPE_META.OTHER.color;
+      gl.uniform3fv(loc.mainCol, col);
+      gl.uniform1f(loc.mainSel, item.id === state.selectedId ? 1.0 : 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, item.vCount);
+    }
+
+    if (state.showEdges) {
+      gl.useProgram(edgeProg);
+      gl.uniformMatrix4fv(loc.edgeMVP, false, mvp);
+      gl.enableVertexAttribArray(loc.edgePos);
+      gl.disableVertexAttribArray(loc.mainNorm);
+      for (const item of state.visibleItems) {
+        if (!item.ebo || item.eCount === 0) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, item.ebo);
+        gl.vertexAttribPointer(loc.edgePos, 3, gl.FLOAT, false, 12, 0);
+        gl.uniform3fv(loc.edgeCol, item.id === state.selectedId ? [1.0, 1.0, 0.2] : [0.07, 0.10, 0.16]);
+        gl.drawArrays(gl.LINES, 0, item.eCount);
+      }
+    }
+  }
+
+  function loop() {
+    renderFrame();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function pickAt(clientX, clientY) {
+    ensurePickFbo(canvas.width, canvas.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pickFbo);
+    gl.viewport(0, 0, pickW, pickH);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+
+    const mvp = getMVP();
+    gl.useProgram(pickProg);
+    gl.uniformMatrix4fv(loc.pickMVP, false, mvp);
+    gl.enableVertexAttribArray(loc.pickPos);
+
+    for (let i = 0; i < state.visibleItems.length; i++) {
+      const item = state.visibleItems[i];
+      const idx = i + 1;
+      const r = (idx & 255) / 255;
+      const g = ((idx >> 8) & 255) / 255;
+      const b = ((idx >> 16) & 255) / 255;
+      gl.bindBuffer(gl.ARRAY_BUFFER, item.vbo);
+      gl.vertexAttribPointer(loc.pickPos, 3, gl.FLOAT, false, 24, 0);
+      gl.uniform3f(loc.pickCol, r, g, b);
+      gl.drawArrays(gl.TRIANGLES, 0, item.vCount);
+    }
+
+    const px = Math.floor((clientX / window.innerWidth) * pickW);
+    const py = Math.floor((1 - clientY / window.innerHeight) * pickH);
+    const buf = new Uint8Array(4);
+    gl.readPixels(Math.max(0, Math.min(pickW - 1, px)), Math.max(0, Math.min(pickH - 1, py)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    const pickedIdx = buf[0] + (buf[1] << 8) + (buf[2] << 16);
+    if (pickedIdx > 0 && pickedIdx <= state.visibleItems.length) {
+      selectItem(state.visibleItems[pickedIdx - 1]);
+    } else {
+      selectItem(null);
+    }
+  }
+
+  function selectItem(item) {
+    state.selectedId = item ? item.id : null;
+    state.dirty = true;
+    if (!item) {
+      infoCard.innerHTML = '<div class="hint">부재를 터치하면 이름·규격·EL 높이가 표시됩니다. (1손가락: 회전 · 2손가락: 이동/확대)</div>';
+      return;
+    }
+    const tLabel = TYPE_META[item.type]?.label || '부재';
+    infoCard.innerHTML = `
+      <div class="info-head">
+        <div class="info-title">${esc(item.name)}</div>
+        <div class="info-badge">${esc(tLabel)}</div>
+      </div>
+      <div class="info-grid">
+        <div class="info-item"><span class="info-k">규격:</span><span class="info-v">${esc(item.spec || '-')}</span></div>
+        <div class="info-item"><span class="info-k">높이:</span><span class="info-v">${esc(item.elLabel)}</span></div>
+        <div class="info-item"><span class="info-k">층/위치:</span><span class="info-v">${esc(item.storey || '-')}</span></div>
+        <div class="info-item"><span class="info-k">방향/길이:</span><span class="info-v">${esc(item.dir || '-')}</span></div>
+      </div>
+    `;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // ---------------- Touch & Mouse Controls ----------------
+  let touchMode = null; // 'orbit' | 'panzoom'
+  let lastX = 0, lastY = 0, downX = 0, downY = 0, downTime = 0;
+  let lastDist = 0, lastMidX = 0, lastMidY = 0;
+
+  function panCamera(dx, dy) {
+    const { yaw, pitch, dist, target } = state.cam;
+    const scale = dist * 0.0014;
+    // Right vector in world XY, Up vector in camera plane
+    const rx = -Math.sin(yaw), ry = Math.cos(yaw);
+    const ux = -Math.sin(pitch) * Math.cos(yaw);
+    const uy = -Math.sin(pitch) * Math.sin(yaw);
+    const uz = Math.cos(pitch);
+    // Dragging finger right moves model right -> camera moves left (-rx * dx)
+    // Dragging finger down (+dy) moves model down -> camera moves up (+uz * dy)
+    target[0] -= rx * dx * scale - ux * dy * scale;
+    target[1] -= ry * dx * scale - uy * dy * scale;
+    target[2] += uz * dy * scale;
+    state.dirty = true;
+  }
+
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      touchMode = 'orbit';
+      lastX = downX = e.touches[0].clientX;
+      lastY = downY = e.touches[0].clientY;
+      downTime = Date.now();
+    } else if (e.touches.length === 2) {
+      touchMode = 'panzoom';
+      const t0 = e.touches[0], t1 = e.touches[1];
+      lastDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      lastMidX = (t0.clientX + t1.clientX) / 2;
+      lastMidY = (t0.clientY + t1.clientY) / 2;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (touchMode === 'orbit' && e.touches.length === 1) {
+      const dx = e.touches[0].clientX - lastX;
+      const dy = e.touches[0].clientY - lastY;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+      state.cam.yaw -= dx * 0.0075;
+      state.cam.pitch = Math.max(-1.45, Math.min(1.45, state.cam.pitch + dy * 0.0075));
+      state.dirty = true;
+    } else if (e.touches.length === 2) {
+      touchMode = 'panzoom';
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      if (lastDist > 5) {
+        state.cam.dist = Math.max(300, Math.min(state.bounds.radius * 12, state.cam.dist * (lastDist / dist)));
+      }
+      panCamera(midX - lastMidX, midY - lastMidY);
+      lastDist = dist; lastMidX = midX; lastMidY = midY;
+      state.dirty = true;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', (e) => {
+    if (touchMode === 'orbit' && e.changedTouches.length === 1 && e.touches.length === 0) {
+      const dt = Date.now() - downTime;
+      const mv = Math.hypot(e.changedTouches[0].clientX - downX, e.changedTouches[0].clientY - downY);
+      if (dt < 280 && mv < 12) {
+        pickAt(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      }
+    }
+    if (e.touches.length === 0) touchMode = null;
+  });
+
+  // Desktop mouse fallback (for PC/Canvas testing)
+  let mouseBtn = -1;
+  canvas.addEventListener('mousedown', (e) => {
+    mouseBtn = e.button;
+    lastX = downX = e.clientX;
+    lastY = downY = e.clientY;
+    downTime = Date.now();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (mouseBtn < 0) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (mouseBtn === 0 && !e.shiftKey) {
+      state.cam.yaw -= dx * 0.007;
+      state.cam.pitch = Math.max(-1.45, Math.min(1.45, state.cam.pitch + dy * 0.007));
+      state.dirty = true;
+    } else {
+      panCamera(dx, dy);
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (mouseBtn === 0 && Date.now() - downTime < 280 && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
+      pickAt(e.clientX, e.clientY);
+    }
+    mouseBtn = -1;
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.12 : 0.89;
+    state.cam.dist = Math.max(300, Math.min(state.bounds.radius * 12, state.cam.dist * factor));
+    state.dirty = true;
+  }, { passive: false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------------- Mesh Builder ----------------
+  function buildExtrudedMesh(poly2d, depth, mat4) {
+    // poly2d: array of [x, y] in CCW order; extrude along +Z from 0 to depth
+    const verts = [];
+    const edges = [];
+    const n = poly2d.length;
+    if (n < 3) return { verts, edges };
+
+    const pushTri = (a, b, c) => {
+      const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+      const ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+      const nm = vecNorm(vecCross(ab, ac));
+      verts.push(a[0],a[1],a[2], nm[0],nm[1],nm[2],
+                 b[0],b[1],b[2], nm[0],nm[1],nm[2],
+                 c[0],c[1],c[2], nm[0],nm[1],nm[2]);
+    };
+
+    const bot = poly2d.map(p => transformPt(mat4, [p[0], p[1], 0]));
+    const top = poly2d.map(p => transformPt(mat4, [p[0], p[1], depth]));
+
+    // Side faces & edges
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      pushTri(bot[i], bot[j], top[j]);
+      pushTri(bot[i], top[j], top[i]);
+      edges.push(bot[i][0],bot[i][1],bot[i][2], bot[j][0],bot[j][1],bot[j][2]);
+      edges.push(top[i][0],top[i][1],top[i][2], top[j][0],top[j][1],top[j][2]);
+      edges.push(bot[i][0],bot[i][1],bot[i][2], top[i][0],top[i][1],top[i][2]);
+    }
+    // Cap triangulation (ear clipping for simple polygons)
+    const capIndices = triangulate2D(poly2d);
+    for (let k = 0; k < capIndices.length; k += 3) {
+      const i0 = capIndices[k], i1 = capIndices[k+1], i2 = capIndices[k+2];
+      pushTri(top[i0], top[i1], top[i2]);
+      pushTri(bot[i0], bot[i2], bot[i1]);
+    }
+    return { verts, edges };
+  }
+
+  function triangulate2D(poly) {
+    // Simple ear clipping
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      area += poly[i][0] * poly[j][1] - poly[j][0] * poly[i][1];
+    }
+    const idx = poly.map((_, i) => i);
+    if (area < 0) idx.reverse();
+    const out = [];
+    let guard = 0;
+    while (idx.length > 3 && guard++ < 500) {
+      let cut = false;
+      for (let i = 0; i < idx.length; i++) {
+        const a = idx[(i + idx.length - 1) % idx.length];
+        const b = idx[i];
+        const c = idx[(i + 1) % idx.length];
+        const pa = poly[a], pb = poly[b], pc = poly[c];
+        if ((pb[0]-pa[0])*(pc[1]-pa[1]) - (pb[1]-pa[1])*(pc[0]-pa[0]) <= 1e-6) continue;
+        let inside = false;
+        for (let k = 0; k < idx.length; k++) {
+          const p = idx[k];
+          if (p === a || p === b || p === c) continue;
+          if (ptInTri(poly[p], pa, pb, pc)) { inside = true; break; }
+        }
+        if (!inside) {
+          out.push(a, b, c);
+          idx.splice(i, 1);
+          cut = true;
+          break;
+        }
+      }
+      if (!cut) break;
+    }
+    if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+    return out;
+  }
+
+  function ptInTri(p, a, b, c) {
+    const s1 = (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]);
+    const s2 = (c[0]-b[0])*(p[1]-b[1]) - (c[1]-b[1])*(p[0]-b[0]);
+    const s3 = (a[0]-c[0])*(p[1]-c[1]) - (a[1]-c[1])*(p[0]-c[0]);
+    return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
+  }
+
+  function makeBoxPoly(w, h) {
+    const hw = w / 2, hh = h / 2;
+    return [[-hw,-hh], [hw,-hh], [hw,hh], [-hw,hh]];
+  }
+  function makeIShapePoly(w, h, tw, tf) {
+    const hw = w / 2, hh = h / 2, htw = tw / 2;
+    return [
+      [-hw,-hh], [hw,-hh], [hw,-hh+tf], [htw,-hh+tf],
+      [htw,hh-tf], [hw,hh-tf], [hw,hh], [-hw,hh],
+      [-hw,hh-tf], [-htw,hh-tf], [-htw,-hh+tf], [-hw,-hh+tf]
+    ];
+  }
+  function makeCirclePoly(r, segs = 10) {
+    const p = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      p.push([Math.cos(a)*r, Math.sin(a)*r]);
+    }
+    return p;
+  }
+
+  // ---------------- Pure JS IFC STEP Parser ----------------
+  function splitArgs(str) {
+    const args = [];
+    let cur = '', depth = 0, inStr = false;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === "'" && str[i-1] !== "\\") { inStr = !inStr; cur += ch; continue; }
+      if (!inStr) {
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        else if (ch === ',' && depth === 0) { args.push(cur.trim()); cur = ''; continue; }
+      }
+      cur += ch;
+    }
+    if (cur.trim() !== '') args.push(cur.trim());
+    return args;
+  }
+
+  function parseList(arg) {
+    if (!arg || arg === '$' || arg === '*') return [];
+    const s = arg.trim();
+    if (s.startsWith('(') && s.endsWith(')')) {
+      return splitArgs(s.slice(1, -1));
+    }
+    return [s];
+  }
+
+  function unquote(s) {
+    if (!s || s === '$' || s === '*') return '';
+    s = s.trim();
+    if (s.startsWith("'") && s.endsWith("'")) s = s.slice(1, -1);
+    return decodeIfcStr(s);
+  }
+
+  function decodeIfcStr(s) {
+    return s.replace(/\\X2\\([0-9A-Fa-f]+)\\X0\\/g, (_, hex) => {
+      let out = '';
+      for (let i = 0; i < hex.length; i += 4) {
+        out += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
+      }
+      return out;
+    });
+  }
+
+  function refId(s) {
+    if (!s) return 0;
+    const m = s.match(/^#(\d+)$/);
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  async function parseIFC(text) {
+    loader.classList.add('show');
+    loaderMsg.textContent = 'IFC 엔티티 읽는 중...';
+    progressBar.style.width = '10%';
+    await new Promise(r => setTimeout(r, 15));
+
+    const entities = new Map();
+    const lines = text.split(/;\s*(?:\r?\n|$)/);
+    const total = lines.length;
+    const reLine = /^#(\d+)\s*=\s*([A-Z0-9_]+)\s*\(([\s\S]*)\)$/;
+
+    for (let i = 0; i < total; i++) {
+      const ln = lines[i].trim();
+      if (!ln.startsWith('#')) continue;
+      const m = reLine.exec(ln);
+      if (m) {
+        entities.set(parseInt(m[1], 10), { type: m[2], raw: m[3] });
+      }
+      if (i % 15000 === 0 && i > 0) {
+        progressBar.style.width = (10 + Math.floor((i / total) * 35)) + '%';
+        loaderSub.textContent = `${i.toLocaleString()} / ${total.toLocaleString()} 줄`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    // Unit scale (to mm)
+    let unitScale = 1000.0; // default metres -> mm
+    for (const [, ent] of entities) {
+      if (ent.type === 'IFCSIUNIT') {
+        const a = splitArgs(ent.raw);
+        if (a[1] === '.LENGTHUNIT.') {
+          unitScale = (a[2] === '.MILLI.') ? 1.0 : 1000.0;
+          break;
+        }
+      }
+    }
+
+    const ptCache = new Map();
+    function getPt(id) {
+      if (!id) return [0, 0, 0];
+      if (ptCache.has(id)) return ptCache.get(id);
+      const ent = entities.get(id);
+      if (!ent) return [0, 0, 0];
+      const vals = parseList(splitArgs(ent.raw)[0]).map(Number);
+      const p = [(vals[0]||0)*unitScale, (vals[1]||0)*unitScale, (vals[2]||0)*unitScale];
+      ptCache.set(id, p);
+      return p;
+    }
+    function getDir(id, fallback) {
+      if (!id) return fallback;
+      const ent = entities.get(id);
+      if (!ent) return fallback;
+      const vals = parseList(splitArgs(ent.raw)[0]).map(Number);
+      return vecNorm([vals[0]||0, vals[1]||0, vals[2]||0]);
+    }
+    function getAxis2(id) {
+      if (!id) return mat4Identity();
+      const ent = entities.get(id);
+      if (!ent) return mat4Identity();
+      const a = splitArgs(ent.raw);
+      const o = getPt(refId(a[0]));
+      if (ent.type === 'IFCAXIS2PLACEMENT2D') {
+        const x = getDir(refId(a[1]), [1, 0, 0]);
+        const y = [-x[1], x[0], 0];
+        return mat4FromBasis(o, x, y, [0, 0, 1]);
+      }
+      const z = getDir(refId(a[1]), [0, 0, 1]);
+      let x = getDir(refId(a[2]), [1, 0, 0]);
+      // Orthogonalize x against z
+      const dot = x[0]*z[0] + x[1]*z[1] + x[2]*z[2];
+      x = vecNorm([x[0]-dot*z[0], x[1]-dot*z[1], x[2]-dot*z[2]]);
+      const y = vecCross(z, x);
+      return mat4FromBasis(o, x, y, z);
+    }
+    const placeCache = new Map();
+    function getPlacement(id) {
+      if (!id) return mat4Identity();
+      if (placeCache.has(id)) return placeCache.get(id);
+      const ent = entities.get(id);
+      if (!ent) return mat4Identity();
+      const a = splitArgs(ent.raw);
+      const parentId = refId(a[0]);
+      const relId = refId(a[1]);
+      const m = mat4Mul(getPlacement(parentId), getAxis2(relId));
+      placeCache.set(id, m);
+      return m;
+    }
+
+    // Storeys & Spatial containment
+    const storeyMap = new Map(); // elementId -> { name, elevMm }
+    for (const [, ent] of entities) {
+      if (ent.type === 'IFCRELCONTAINEDINSPATIALSTRUCTURE') {
+        const a = splitArgs(ent.raw);
+        const relList = parseList(a[4]).map(refId);
+        const stId = refId(a[5]);
+        const stEnt = entities.get(stId);
+        if (stEnt) {
+          const sa = splitArgs(stEnt.raw);
+          const stName = unquote(sa[2]);
+          const elev = stEnt.type === 'IFCBUILDINGSTOREY' ? (parseFloat(sa[9]) || 0) * unitScale : null;
+          for (const eid of relList) storeyMap.set(eid, { name: stName, elev });
+        }
+      }
+    }
+
+    // Property sets
+    const psetMap = new Map(); // elementId -> { spec, assembly }
+    for (const [, ent] of entities) {
+      if (ent.type === 'IFCRELDEFINESBYPROPERTIES') {
+        const a = splitArgs(ent.raw);
+        const relObjs = parseList(a[4]).map(refId);
+        const psetEnt = entities.get(refId(a[5]));
+        if (!psetEnt || psetEnt.type !== 'IFCPROPERTYSET') continue;
+        const pa = splitArgs(psetEnt.raw);
+        const propIds = parseList(pa[4]).map(refId);
+        const info = {};
+        for (const pid of propIds) {
+          const pe = entities.get(pid);
+          if (!pe || pe.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+          const pva = splitArgs(pe.raw);
+          const k = unquote(pva[0]).toUpperCase();
+          const vm = pva[2]?.match(/\(([^)]+)\)/);
+          const v = vm ? unquote(vm[1]) : unquote(pva[2]);
+          if (k.includes('PROFILE') || k.includes('SECTION') || k.includes('규격')) info.spec = v;
+          if (k.includes('ASSEMBLY') || k.includes('MARK') || k.includes('부재')) info.mark = v;
+        }
+        if (info.spec || info.mark) {
+          for (const oid of relObjs) {
+            const prev = psetMap.get(oid) || {};
+            psetMap.set(oid, { ...prev, ...info });
+          }
+        }
+      }
+    }
+
+    function extractProfile(profId) {
+      const pe = entities.get(profId);
+      if (!pe) return { poly: makeBoxPoly(200, 200), spec: '' };
+      const a = splitArgs(pe.raw);
+      const pName = unquote(a[1]);
+      if (pe.type === 'IFCISHAPEPROFILEDEF') {
+        const w = (parseFloat(a[3])||200)*unitScale, h = (parseFloat(a[4])||300)*unitScale;
+        const tw = (parseFloat(a[5])||8)*unitScale, tf = (parseFloat(a[6])||12)*unitScale;
+        return { poly: makeIShapePoly(w, h, tw, tf), spec: pName || `H${Math.round(h)}*${Math.round(w)}` };
+      }
+      if (pe.type === 'IFCRECTANGLEPROFILEDEF') {
+        const w = (parseFloat(a[3])||200)*unitScale, h = (parseFloat(a[4])||200)*unitScale;
+        return { poly: makeBoxPoly(w, h), spec: pName || `${Math.round(w)}*${Math.round(h)}` };
+      }
+      if (pe.type === 'IFCCIRCLEPROFILEDEF') {
+        const r = (parseFloat(a[3])||20)*unitScale;
+        return { poly: makeCirclePoly(r, 8), spec: pName || `D${Math.round(r*2)}` };
+      }
+      if (pe.type === 'IFCARBITRARYCLOSEDPROFILEDEF') {
+        const ce = entities.get(refId(a[2]));
+        if (ce && ce.type === 'IFCPOLYLINE') {
+          const pts = parseList(splitArgs(ce.raw)[0]).map(id => getPt(refId(id)));
+          if (pts.length >= 3) {
+            if (Math.hypot(pts[0][0]-pts[pts.length-1][0], pts[0][1]-pts[pts.length-1][1]) < 1e-3) pts.pop();
+            return { poly: pts.map(p => [p[0], p[1]]), spec: pName };
+          }
+        }
+      }
+      return { poly: makeBoxPoly(200, 200), spec: pName };
+    }
+
+    function extractGeomItem(gid, worldMat, verts, edges, specs) {
+      const ge = entities.get(gid);
+      if (!ge) return;
+      const a = splitArgs(ge.raw);
+      if (ge.type === 'IFCEXTRUDEDAREASOLID') {
+        const prof = extractProfile(refId(a[0]));
+        if (prof.spec) specs.push(prof.spec);
+        const posMat = getAxis2(refId(a[1]));
+        const dir = getDir(refId(a[2]), [0, 0, 1]);
+        const depth = (parseFloat(a[3]) || 100) * unitScale;
+        const m = mat4Mul(worldMat, posMat);
+        // If extruded along non-Z, approximate using local Z aligned to dir
+        const mesh = buildExtrudedMesh(prof.poly, depth, m);
+        for (let i = 0; i < mesh.verts.length; i++) verts.push(mesh.verts[i]);
+        for (let i = 0; i < mesh.edges.length; i++) edges.push(mesh.edges[i]);
+      } else if (ge.type === 'IFCMAPPEDITEM') {
+        const mapEnt = entities.get(refId(a[0]));
+        if (mapEnt) {
+          const ma = splitArgs(mapEnt.raw);
+          const originMat = getAxis2(refId(ma[0]));
+          const repEnt = entities.get(refId(ma[1]));
+          if (repEnt) {
+            const items = parseList(splitArgs(repEnt.raw)[3]).map(refId);
+            const m = mat4Mul(worldMat, originMat);
+            for (const subId of items) extractGeomItem(subId, m, verts, edges, specs);
+          }
+        }
+      } else if (ge.type === 'IFCFACETEDBREP') {
+        const shellEnt = entities.get(refId(a[0]));
+        if (shellEnt) {
+          const faces = parseList(splitArgs(shellEnt.raw)[0]).map(refId);
+          for (const fid of faces) {
+            const fe = entities.get(fid);
+            if (!fe) continue;
+            const bounds = parseList(splitArgs(fe.raw)[0]).map(refId);
+            if (!bounds.length) continue;
+            const be = entities.get(bounds[0]);
+            if (!be) continue;
+            const loopEnt = entities.get(refId(splitArgs(be.raw)[0]));
+            if (!loopEnt) continue;
+            const pts = parseList(splitArgs(loopEnt.raw)[0]).map(id => transformPt(worldMat, getPt(refId(id))));
+            if (pts.length >= 3) {
+              const ab = [pts[1][0]-pts[0][0], pts[1][1]-pts[0][1], pts[1][2]-pts[0][2]];
+              const ac = [pts[2][0]-pts[0][0], pts[2][1]-pts[0][1], pts[2][2]-pts[0][2]];
+              const nm = vecNorm(vecCross(ab, ac));
+              for (let k = 1; k < pts.length - 1; k++) {
+                verts.push(
+                  pts[0][0],pts[0][1],pts[0][2], nm[0],nm[1],nm[2],
+                  pts[k][0],pts[k][1],pts[k][2], nm[0],nm[1],nm[2],
+                  pts[k+1][0],pts[k+1][1],pts[k+1][2], nm[0],nm[1],nm[2]
+                );
+              }
+              for (let k = 0; k < pts.length; k++) {
+                const nk = (k + 1) % pts.length;
+                edges.push(pts[k][0],pts[k][1],pts[k][2], pts[nk][0],pts[nk][1],pts[nk][2]);
+              }
+            }
+          }
+        }
+      } else if (ge.type === 'IFCTRIANGULATEDFACESET') {
+        const coordEnt = entities.get(refId(a[0]));
+        if (coordEnt) {
+          const pts = parseList(splitArgs(coordEnt.raw)[0]).map(row => {
+            const xyz = parseList(row).map(Number);
+            return transformPt(worldMat, [(xyz[0]||0)*unitScale, (xyz[1]||0)*unitScale, (xyz[2]||0)*unitScale]);
+          });
+          const idxList = parseList(a[3]).map(row => parseList(row).map(v => parseInt(v, 10) - 1));
+          for (const tri of idxList) {
+            if (tri.length < 3) continue;
+            const p0 = pts[tri[0]], p1 = pts[tri[1]], p2 = pts[tri[2]];
+            if (!p0 || !p1 || !p2) continue;
+            const nm = vecNorm(vecCross([p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]], [p2[0]-p0[0],p2[1]-p0[1],p2[2]-p0[2]]));
+            verts.push(p0[0],p0[1],p0[2],nm[0],nm[1],nm[2], p1[0],p1[1],p1[2],nm[0],nm[1],nm[2], p2[0],p2[1],p2[2],nm[0],nm[1],nm[2]);
+          }
+        }
+      }
+    }
+
+    // Collect target products
+    const TARGET_TYPES = {
+      IFCCOLUMN: 'COLUMN',
+      IFCBEAM: 'BEAM',
+      IFCMEMBER: 'BRACE',
+      IFCPLATE: 'PLATE',
+      IFCFASTENER: 'BOLT',
+      IFCMECHANICALFASTENER: 'BOLT',
+      IFCSLAB: 'OTHER',
+      IFCWALL: 'OTHER',
+      IFCWALLSTANDARDCASE: 'OTHER',
+      IFCFOOTING: 'OTHER',
+      IFCBUILDINGELEMENTPROXY: 'OTHER'
+    };
+
+    const products = [];
+    for (const [id, ent] of entities) {
+      if (TARGET_TYPES[ent.type]) products.push([id, ent]);
+    }
+
+    loaderMsg.textContent = `3D 형상 생성 중... (${products.length}개 부재)`;
+    const parsedItems = [];
+
+    for (let i = 0; i < products.length; i++) {
+      const [id, ent] = products[i];
+      const a = splitArgs(ent.raw);
+      const name = unquote(a[2]) || unquote(a[7]) || `#${id}`;
+      const objType = unquote(a[4]);
+      const worldMat = getPlacement(refId(a[5]));
+      const shapeId = refId(a[6]);
+      if (!shapeId) continue;
+
+      const shapeEnt = entities.get(shapeId);
+      if (!shapeEnt) continue;
+      const reps = parseList(splitArgs(shapeEnt.raw)[2]).map(refId);
+
+      const verts = [], edges = [], specs = [];
+      for (const rid of reps) {
+        const re = entities.get(rid);
+        if (!re) continue;
+        const ra = splitArgs(re.raw);
+        const repType = unquote(ra[1]);
+        if (repType && repType !== 'Body' && repType !== 'Facetation' && repType !== 'SweptSolid' && repType !== 'Brep') continue;
+        const gItems = parseList(ra[3]).map(refId);
+        for (const gid of gItems) extractGeomItem(gid, worldMat, verts, edges, specs);
+      }
+
+      if (verts.length === 0) continue;
+
+      let minX=Infinity, minY=Infinity, minZ=Infinity, maxX=-Infinity, maxY=-Infinity, maxZ=-Infinity;
+      for (let k = 0; k < verts.length; k += 6) {
+        const x = verts[k], y = verts[k+1], z = verts[k+2];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
+      const maxLen = Math.round(Math.max(dx, dy, dz));
+      let dir = '수직';
+      if (dz < Math.max(dx, dy) * 0.5) dir = dx >= dy ? 'X방향' : 'Y방향';
+      const pinfo = psetMap.get(id) || {};
+      const st = storeyMap.get(id);
+      const elMm = Math.round(maxZ);
+
+      parsedItems.push({
+        id,
+        name: pinfo.mark || name,
+        spec: pinfo.spec || specs[0] || objType || '-',
+        type: TARGET_TYPES[ent.type],
+        elMm,
+        elLabel: formatMm(elMm),
+        storey: st ? st.name : '-',
+        dir: `${dir} / ${maxLen.toLocaleString('en-US')}mm`,
+        verts: new Float32Array(verts),
+        edges: new Float32Array(edges),
+        bounds: { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] }
+      });
+
+      if (i % 80 === 0 && i > 0) {
+        progressBar.style.width = (45 + Math.floor((i / products.length) * 50)) + '%';
+        loaderSub.textContent = `${i} / ${products.length} 부재 처리`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    progressBar.style.width = '100%';
+    loader.classList.remove('show');
+    return parsedItems;
+  }
+
+  function loadItemsToGL(rawItems, label) {
+    // Clear old GPU buffers
+    for (const it of state.items) {
+      if (it.vbo) gl.deleteBuffer(it.vbo);
+      if (it.ebo) gl.deleteBuffer(it.ebo);
+    }
+
+    const els = new Set();
+    let minX=Infinity, minY=Infinity, minZ=Infinity, maxX=-Infinity, maxY=-Infinity, maxZ=-Infinity;
+
+    state.items = rawItems.map(it => {
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, it.verts, gl.STATIC_DRAW);
+
+      let ebo = null, eCount = 0;
+      if (it.edges && it.edges.length > 0) {
+        ebo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, ebo);
+        gl.bufferData(gl.ARRAY_BUFFER, it.edges, gl.STATIC_DRAW);
+        eCount = it.edges.length / 3;
+      }
+
+      const b = it.bounds;
+      if (b.min[0] < minX) minX = b.min[0]; if (b.max[0] > maxX) maxX = b.max[0];
+      if (b.min[1] < minY) minY = b.min[1]; if (b.max[1] > maxY) maxY = b.max[1];
+      if (b.min[2] < minZ) minZ = b.min[2]; if (b.max[2] > maxZ) maxZ = b.max[2];
+
+      // Group EL to nearest 50mm for clean filter chips
+      const elBucket = Math.round(it.elMm / 50) * 50;
+      els.add(elBucket);
+
+      return {
+        ...it,
+        elBucket,
+        vbo,
+        ebo,
+        vCount: it.verts.length / 6,
+        eCount
+      };
+    });
+
+    if (state.items.length > 0) {
+      const cx = (minX+maxX)/2, cy = (minY+maxY)/2, cz = (minZ+maxZ)/2;
+      const r = Math.max(2000, Math.hypot(maxX-minX, maxY-minY, maxZ-minZ) / 2);
+      state.bounds = { min: [minX,minY,minZ], max: [maxX,maxY,maxZ], center: [cx,cy,cz], radius: r };
+    }
+
+    state.allEls = Array.from(els).sort((a, b) => a - b);
+    state.activeEls.clear();
+    state.selectedId = null;
+    fileStatus.innerHTML = `<strong>${esc(label)}</strong> · ${state.items.length.toLocaleString()}개`;
+    renderFilterUI();
+    applyFilters();
+    fitCamera('iso');
+    selectItem(null);
+  }
+
+  function renderFilterUI() {
+    // Type buttons
+    typeBar.innerHTML = '';
+    for (const [key, meta] of Object.entries(TYPE_META)) {
+      const count = state.items.filter(x => x.type === key).length;
+      if (count === 0) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'type-btn' + (state.activeTypes.has(key) ? ' active' : '');
+      btn.innerHTML = `<span class="dot" style="background:${meta.hex}"></span>${meta.label} (${count})`;
+      btn.addEventListener('click', () => {
+        if (state.activeTypes.has(key)) state.activeTypes.delete(key);
+        else state.activeTypes.add(key);
+        btn.classList.toggle('active');
+        applyFilters();
+      });
+      typeBar.appendChild(btn);
+    }
+
+    // EL chips
+    elBar.innerHTML = '';
+    const allChip = document.createElement('button');
+    allChip.type = 'button';
+    allChip.className = 'chip' + (state.activeEls.size === 0 ? ' active' : '');
+    allChip.textContent = '전체 EL';
+    allChip.addEventListener('click', () => {
+      state.activeEls.clear();
+      renderFilterUI();
+      applyFilters();
+    });
+    elBar.appendChild(allChip);
+
+    for (const elVal of state.allEls) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (state.activeEls.has(elVal) ? ' active' : '');
+      chip.textContent = formatMm(elVal);
+      chip.addEventListener('click', () => {
+        if (state.activeEls.has(elVal)) state.activeEls.delete(elVal);
+        else state.activeEls.add(elVal);
+        renderFilterUI();
+        applyFilters();
+      });
+      elBar.appendChild(chip);
+    }
+  }
+
+  function applyFilters() {
+    state.visibleItems = state.items.filter(it => {
+      if (!state.activeTypes.has(it.type)) return false;
+      if (state.activeEls.size > 0 && !state.activeEls.has(it.elBucket)) return false;
+      return true;
+    });
+    state.dirty = true;
+  }
+
+  function fitCamera(mode) {
+    const c = state.bounds.center;
+    state.cam.target = [c[0], c[1], c[2]];
+    state.cam.dist = state.bounds.radius * 2.35;
+    if (mode === 'iso') { state.cam.yaw = 0.78; state.cam.pitch = 0.55; }
+    else if (mode === 'top') { state.cam.yaw = 0; state.cam.pitch = 1.44; }
+    else if (mode === 'side') { state.cam.yaw = 0; state.cam.pitch = 0.05; }
+    state.dirty = true;
+  }
+
+  // ---------------- Built-in Sample Steel Model ----------------
+  function buildSampleModel() {
+    const sample = [];
+    let sid = 1;
+    const addBox = (name, spec, type, x, y, z, w, d, h, storey, dir) => {
+      const m = mat4FromBasis([x, y, z], [1,0,0], [0,1,0], [0,0,1]);
+      const poly = (type === 'COLUMN' || type === 'BEAM') ? makeIShapePoly(w, d, Math.max(12, w*0.08), Math.max(18, d*0.08)) : makeBoxPoly(w, d);
+      const mesh = buildExtrudedMesh(poly, h, m);
+      sample.push({
+        id: sid++, name, spec, type,
+        elMm: Math.round(z + h),
+        elLabel: formatMm(z + h),
+        storey, dir,
+        verts: new Float32Array(mesh.verts),
+        edges: new Float32Array(mesh.edges),
+        bounds: { min: [x-w/2, y-d/2, z], max: [x+w/2, y+d/2, z+h] }
+      });
+    };
+    const addBeamX = (name, spec, type, x1, x2, y, z, w, h, storey) => {
+      const len = x2 - x1;
+      const m = mat4FromBasis([x1, y, z], [0,0,1], [0,1,0], [1,0,0]);
+      // Custom basis: local Z -> +X, local X -> +Z, local Y -> +Y
+      const poly = makeIShapePoly(h, w, Math.max(12, h*0.06), Math.max(18, w*0.08));
+      const mesh = buildExtrudedMesh(poly, len, mat4FromBasis([x1, y, z], [0,0,1], [0,1,0], [1,0,0]));
+      sample.push({
+        id: sid++, name, spec, type,
+        elMm: Math.round(z + h/2),
+        elLabel: formatMm(z + h/2),
+        storey, dir: `X방향 / ${len.toLocaleString()}mm`,
+        verts: new Float32Array(mesh.verts),
+        edges: new Float32Array(mesh.edges),
+        bounds: { min: [x1, y-w/2, z-h/2], max: [x2, y+w/2, z+h/2] }
+      });
+    };
+
+    // 4 Columns (1-3 / A-B)
+    const cols = [['PR5-C01','1/A'], ['PR5-C02','3/A'], ['PR5-C03','1/B'], ['PR5-C04','3/B']];
+    const xs = [-5400, 5400], ys = [-4000, 4000];
+    cols.forEach(([nm, loc], idx) => {
+      const x = xs[idx % 2], y = ys[Math.floor(idx / 2)];
+      addBox(nm, 'H458*417*30*50', 'COLUMN', x, y, 0, 417, 458, 23000, loc, '수직 / 23,000mm');
+      addBox(`정반-${idx+1}`, 'H300*300*10*15', 'OTHER', x, y, -300, 900, 900, 300, '바닥 정반', '수평 / 900mm');
+    });
+    // Girders at EL +16,550 and EL +23,000
+    addBeamX('PR5-G105', 'BH800*800*40*40', 'BEAM', -5400, 5400, -4000, 16150, 800, 800, '1/A-B');
+    addBeamX('PR5-G113', 'BH800*800*40*40', 'BEAM', -5400, 5400, 4000, 16150, 800, 800, '3/A-B');
+    addBeamX('PR5-G127', 'BH800*800*40*40', 'BEAM', -5400, 5400, -4000, 22600, 800, 800, '1/A-B');
+    addBeamX('PR5-G129', 'BH800*800*40*40', 'BEAM', -5400, 5400, 4000, 22600, 800, 800, '3/A-B');
+    // Bolts & Splice Plates
+    addBox('SP-105A', 'PL32*770*800', 'PLATE', 0, -4000, 15750, 800, 840, 800, '1/A-B 이음판', '수직 / 800mm');
+    addBox('M27 T.S.B', 'M27*150 (S10T)', 'BOLT', 0, -4450, 16150, 120, 120, 180, '1/A-B 볼트', '체결 / 150mm');
+
+    loadItemsToGL(sample, '복합동 PR5 샘플');
+  }
+
+  // ---------------- Event Bindings ----------------
+  document.getElementById('openBtn').addEventListener('click', () => ifcInput.click());
+  document.getElementById('sampleBtn').addEventListener('click', () => {
+    buildSampleModel();
+    showToast('샘플 모델을 불러왔습니다.');
+  });
+  document.getElementById('helpBtn').addEventListener('click', () => {
+    infoCard.innerHTML = `
+      <div class="info-head">
+        <div class="info-title">모바일 IFC 뷰어 사용법</div>
+        <div class="info-badge">안드로이드 최적화</div>
+      </div>
+      <div class="hint">
+        1. 상단 <b>📂 IFC 열기</b>를 눌러 폰에 저장된 <code>.ifc</code> 파일을 선택하세요.<br>
+        2. <b>1손가락 드래그</b>: 회전 · <b>2손가락</b>: 이동/확대 · <b>짧은 터치</b>: 부재 정보 확인.<br>
+        3. Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>를 누르면 앱처럼 바로 실행됩니다.
+      </div>`;
+  });
+
+  document.getElementById('btnIso').addEventListener('click', () => fitCamera('iso'));
+  document.getElementById('btnTop').addEventListener('click', () => fitCamera('top'));
+  document.getElementById('btnSide').addEventListener('click', () => fitCamera('side'));
+  document.getElementById('btnFit').addEventListener('click', () => fitCamera('iso'));
+  document.getElementById('btnEdge').addEventListener('click', (e) => {
+    state.showEdges = !state.showEdges;
+    e.currentTarget.innerHTML = state.showEdges ? '선<br>ON' : '선<br>OFF';
+    state.dirty = true;
+  });
+
+  ifcInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (!text.includes('ISO-10303-21')) {
+        showToast('올바른 IFC(STEP) 파일이 아닙니다.');
+        return;
+      }
+      const items = await parseIFC(text);
+      if (items.length === 0) {
+        showToast('표시할 3D 부재를 찾지 못했습니다.');
+        return;
+      }
+      loadItemsToGL(items, file.name);
+      showToast(`${items.length}개 부재 로드 완료`);
+    } catch (err) {
+      loader.classList.remove('show');
+      showToast('파일 읽기 오류: ' + (err.message || err));
+    } finally {
+      ifcInput.value = '';
+    }
+  });
+
+  buildSampleModel();
+})();
+</script>
+</body>
+</html>
